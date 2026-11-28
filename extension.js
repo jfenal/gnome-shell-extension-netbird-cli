@@ -394,7 +394,7 @@ class NetbirdToggleImpl extends QuickSettings.QuickMenuToggle {
             leadSeconds: autoExtendLeadSeconds(warnMinutes, pollSeconds),
             deadline: expiresAt,
             lastAttemptDeadline: this._autoExtendDeadline,
-        }) && !this._locked) {
+        }) && !this._locked && !this._pendingAction) {
             this._autoExtendDeadline = expiresAt;
             this._autoExtend(expiresAt);
             return;
@@ -439,7 +439,7 @@ class NetbirdToggleImpl extends QuickSettings.QuickMenuToggle {
             return;
 
         await this.refresh();
-        if (this._lifeCancellable.is_cancelled())
+        if (this._lifeCancellable.is_cancelled() || this._pendingAction)
             return;
 
         if (reconnectOnUnlockDue({
@@ -452,7 +452,7 @@ class NetbirdToggleImpl extends QuickSettings.QuickMenuToggle {
             return;
         }
 
-        if (this.isConnected && extendOnUnlockDue({
+        if (this.isConnected && this._data?.sessionExpiresAt && extendOnUnlockDue({
             enabled: this._settings.get_boolean('extend-on-unlock'),
             cooldownHours: this._settings.get_uint('extend-on-unlock-cooldown-hours'),
             lastExtendAt: this._lastExtendAt,
@@ -460,8 +460,7 @@ class NetbirdToggleImpl extends QuickSettings.QuickMenuToggle {
         })) {
             if (this._debugEnabled)
                 console.debug('NetBird: extending session on unlock');
-            this._autoExtendDeadline = this._data?.sessionExpiresAt;
-            this._autoExtend(this._data?.sessionExpiresAt);
+            this._autoExtend(this._data.sessionExpiresAt);
         } else if (this._debugEnabled) {
             console.debug('NetBird: no unlock re-authentication needed');
         }
@@ -574,7 +573,10 @@ class NetbirdToggleImpl extends QuickSettings.QuickMenuToggle {
             }
             const result = await this._cli.run(args, cancellable);
             ok = result.ok;
-            if (ok && action === 'extend')
+            // Record every attempt, not just successes: a failed or
+            // abandoned extend should still start the unlock cooldown,
+            // or it retries (and may pop a browser) on every unlock.
+            if (action === 'extend')
                 this._lastExtendAt = GLib.DateTime.new_now_utc().to_unix();
             if (!ok && !cancellable.is_cancelled()) {
                 Main.notifyError(`NetBird: ${ACTION_LABELS[action].replace('…', '')} failed`,

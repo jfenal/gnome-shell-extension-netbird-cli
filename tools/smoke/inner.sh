@@ -198,6 +198,73 @@ sleep 1
     fail "unlock started a new action while one was already pending"
 ev "$TILE._pendingAction = null; 'ok'" >/dev/null
 
+STEP="4e (unlock extend doesn't block the normal expiry flow)"
+say "$STEP"
+# Far deadline (no "expiring" flag), auto-extend off: only the
+# unlock-triggered extend runs. It must not pin _autoExtendDeadline to
+# this deadline, or the poll-driven warn/extend flow for it is suppressed.
+ev "$SETTINGS_JS.set_boolean('extend-on-unlock', true); 'ok'" >/dev/null
+ev "$TILE._lastExtendAt = null; 'ok'" >/dev/null
+ev "$TILE._autoExtendDeadline = null; 'ok'" >/dev/null
+ev "$TILE._locked = true; 'ok'" >/dev/null
+ev "$TILE._onLockStateChanged(); 'ok'" >/dev/null
+wait_for 10 "'login --extend' from unlock (far deadline)" sh -c "grep -qx 'login --extend' '$CALLS'"
+wait_for 5 "_lastExtendAt set" js_true "typeof $TILE._lastExtendAt === 'number'"
+js_true "$TILE._autoExtendDeadline !== $TILE._data.sessionExpiresAt" ||
+    fail "unlock-triggered extend pinned _autoExtendDeadline, which would block the poll-driven warn/extend flow for this deadline"
+ev "$SETTINGS_JS.set_boolean('extend-on-unlock', false); 'ok'" >/dev/null
+
+STEP="4f (no double extend from poll + unlock together)"
+say "$STEP"
+ev "$SETTINGS_JS.set_boolean('auto-extend', true); 'ok'" >/dev/null
+ev "$SETTINGS_JS.set_boolean('extend-on-unlock', true); 'ok'" >/dev/null
+ev "$TILE._lastExtendAt = null; 'ok'" >/dev/null
+ev "$TILE._autoExtendDeadline = null; 'ok'" >/dev/null
+touch "$SMOKE_STATE/expiring"
+ev "$TILE._locked = true; 'ok'" >/dev/null
+calls_before=$(wc -l < "$CALLS")
+ev "$TILE._onLockStateChanged(); 'ok'" >/dev/null
+wait_for 10 "'login --extend' in calls.log" sh -c "tail -n +$((calls_before + 1)) '$CALLS' | grep -qx 'login --extend'"
+sleep 2  # let a second (buggy) concurrent attempt land if the guard is missing
+[ "$(tail -n +$((calls_before + 1)) "$CALLS" | grep -cx 'login --extend')" -eq 1 ] ||
+    fail "unlock started a second concurrent login --extend (auto-extend and extend-on-unlock both due)"
+ev "$SETTINGS_JS.set_boolean('auto-extend', false); 'ok'" >/dev/null
+ev "$SETTINGS_JS.set_boolean('extend-on-unlock', false); 'ok'" >/dev/null
+
+STEP="4g (extend-on-unlock skips a session with no expiry)"
+say "$STEP"
+ev "$SETTINGS_JS.set_boolean('extend-on-unlock', true); 'ok'" >/dev/null
+touch "$SMOKE_STATE/no-expiry"
+ev "$TILE._lastExtendAt = null; 'ok'" >/dev/null
+ev "$TILE._locked = true; 'ok'" >/dev/null
+calls_before=$(wc -l < "$CALLS")
+ev "$TILE._onLockStateChanged(); 'ok'" >/dev/null
+sleep 1
+[ "$(tail -n +$((calls_before + 1)) "$CALLS" | grep -cx 'login --extend')" -eq 0 ] ||
+    fail "unlock extended a session with no expiry"
+rm -f "$SMOKE_STATE/no-expiry"
+ev "$SETTINGS_JS.set_boolean('extend-on-unlock', false); 'ok'" >/dev/null
+
+STEP="4h (extend cooldown applies even after a failed attempt)"
+say "$STEP"
+ev "$SETTINGS_JS.set_boolean('extend-on-unlock', true); 'ok'" >/dev/null
+ev "$TILE._lastExtendAt = null; 'ok'" >/dev/null
+touch "$SMOKE_STATE/fail-extend"
+ev "$TILE._locked = true; 'ok'" >/dev/null
+calls_before=$(wc -l < "$CALLS")
+ev "$TILE._onLockStateChanged(); 'ok'" >/dev/null
+wait_for 10 "failed 'login --extend' attempt logged" sh -c "tail -n +$((calls_before + 1)) '$CALLS' | grep -qx 'login --extend'"
+wait_for 5 "_lastExtendAt set despite failure" js_true "typeof $TILE._lastExtendAt === 'number'"
+rm -f "$SMOKE_STATE/fail-extend"
+
+ev "$TILE._locked = true; 'ok'" >/dev/null
+calls_before=$(wc -l < "$CALLS")
+ev "$TILE._onLockStateChanged(); 'ok'" >/dev/null
+sleep 1
+[ "$(tail -n +$((calls_before + 1)) "$CALLS" | grep -cx 'login --extend')" -eq 0 ] ||
+    fail "login --extend retried within the cooldown after a failed attempt"
+ev "$SETTINGS_JS.set_boolean('extend-on-unlock', false); 'ok'" >/dev/null
+
 ev "$TILE.emit('clicked', 1); 'ok'" >/dev/null
 wait_for 10 "tile unchecked after unlock tests" js_true "$TILE.checked === false"
 

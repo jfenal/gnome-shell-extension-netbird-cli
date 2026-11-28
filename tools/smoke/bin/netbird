@@ -31,8 +31,11 @@ status_json() {
     active=$(cat "$S/active")
     profile=$(awk -F '\t' -v k="$active" '$1 == k { print $2 }' "$S/profiles")
     # $S/expiring: session deadline inside the auto-extend lead time.
+    # $S/no-expiry: peer has no SSO session expiry (e.g. setup-key auth).
     if [ -f "$S/expiring" ]; then
         exp=$(date -u -d '+5 minutes' +%Y-%m-%dT%H:%M:%SZ)
+    elif [ -f "$S/no-expiry" ]; then
+        exp=""
     else
         exp=$(date -u -d '+9 hours' +%Y-%m-%dT%H:%M:%SZ)
     fi
@@ -123,6 +126,8 @@ case "${1:-}" in
   down)   echo Idle > "$S/daemon"; echo "Disconnected" ;;
   login)
     [ "${2:-}" = --extend ] || die "mock: only 'login --extend' is supported"
+    # $S/fail-extend: simulate an extend that doesn't complete (abandoned SSO).
+    [ ! -f "$S/fail-extend" ] || die "Error: extend failed"
     rm -f "$S/expiring"; echo "Session extended." ;;
   logout)
     # Support both: `logout` and `logout --profile <id>`
