@@ -142,6 +142,63 @@ ev "$SETTINGS_JS.set_boolean('auto-extend', false); 'ok'" >/dev/null
 ev "$TILE.emit('clicked', 1); 'ok'" >/dev/null
 wait_for 10 "tile unchecked after auto-extend" js_true "$TILE.checked === false"
 
+STEP="4c (reconnect-on-unlock)"
+say "$STEP"
+echo SessionExpired > "$SMOKE_STATE/daemon"
+ev "$TILE.refresh(); 'ok'" >/dev/null
+wait_for 10 "tile sees SessionExpired" js_true "$TILE._status === 'SessionExpired'"
+
+# Default (reconnect-on-unlock off): unlock must NOT auto-reconnect.
+ev "$TILE._locked = true; 'ok'" >/dev/null
+calls_before=$(wc -l < "$CALLS")
+ev "$TILE._onLockStateChanged(); 'ok'" >/dev/null
+sleep 1
+[ "$(tail -n +$((calls_before + 1)) "$CALLS" | grep -cx up)" -eq 0 ] ||
+    fail "unlock reconnected while reconnect-on-unlock is off"
+
+ev "$SETTINGS_JS.set_boolean('reconnect-on-unlock', true); 'ok'" >/dev/null
+ev "$TILE._locked = true; 'ok'" >/dev/null
+calls_before=$(wc -l < "$CALLS")
+ev "$TILE._onLockStateChanged(); 'ok'" >/dev/null
+wait_for 10 "'up' in calls.log after unlock" sh -c "tail -n +$((calls_before + 1)) '$CALLS' | grep -qx up"
+wait_for 10 "tile connected after unlock reconnect" js_true "$TILE.checked === true"
+ev "$SETTINGS_JS.set_boolean('reconnect-on-unlock', false); 'ok'" >/dev/null
+
+STEP="4d (extend-on-unlock)"
+say "$STEP"
+ev "$SETTINGS_JS.set_boolean('extend-on-unlock', true); 'ok'" >/dev/null
+ev "$SETTINGS_JS.set_uint('extend-on-unlock-cooldown-hours', 4); 'ok'" >/dev/null
+ev "$TILE._lastExtendAt = null; 'ok'" >/dev/null
+ev "$TILE._locked = true; 'ok'" >/dev/null
+calls_before=$(wc -l < "$CALLS")
+ev "$TILE._onLockStateChanged(); 'ok'" >/dev/null
+wait_for 10 "'login --extend' in calls.log after unlock" sh -c "tail -n +$((calls_before + 1)) '$CALLS' | grep -qx 'login --extend'"
+wait_for 10 "_lastExtendAt set after unlock extend" js_true "typeof $TILE._lastExtendAt === 'number'"
+
+# Cooldown: a second unlock right away must not extend again.
+ev "$TILE._locked = true; 'ok'" >/dev/null
+calls_before=$(wc -l < "$CALLS")
+ev "$TILE._onLockStateChanged(); 'ok'" >/dev/null
+sleep 1
+[ "$(tail -n +$((calls_before + 1)) "$CALLS" | grep -cx 'login --extend')" -eq 0 ] ||
+    fail "login --extend ran again within the cooldown"
+
+ev "$SETTINGS_JS.set_boolean('extend-on-unlock', false); 'ok'" >/dev/null
+
+# An unlock while a previous action is still pending must not start a
+# second concurrent CLI call.
+ev "$TILE._pendingAction = 'up'; 'ok'" >/dev/null
+ev "$TILE._locked = true; 'ok'" >/dev/null
+calls_before=$(wc -l < "$CALLS")
+ev "$TILE._onLockStateChanged(); 'ok'" >/dev/null
+sleep 1
+[ "$(wc -l < "$CALLS")" -eq "$calls_before" ] ||
+    fail "unlock started a new action while one was already pending"
+ev "$TILE._pendingAction = null; 'ok'" >/dev/null
+
+ev "$TILE.emit('clicked', 1); 'ok'" >/dev/null
+wait_for 10 "tile unchecked after unlock tests" js_true "$TILE.checked === false"
+
 STEP="5 (disable/enable cycles)"
 say "$STEP"
 for i in 1 2 3 4 5; do

@@ -21,6 +21,7 @@ import {StatusIcons} from './shell/icons.js';
 import {pollIntervalSeconds} from './shell/polling.js';
 import {VpnButtonGuard} from './shell/vpnButtonGuard.js';
 import {autoExtendDue, autoExtendLeadSeconds} from './shell/autoExtend.js';
+import {extendOnUnlockDue, reconnectOnUnlockDue, screenShieldLocked} from './shell/unlockActions.js';
 
 // Desktop entry shipped by NetBird's GUI package (netbird-ui).
 const NETBIRD_DESKTOP_ID = 'netbird.desktop';
@@ -69,6 +70,9 @@ class NetbirdToggleImpl extends QuickSettings.QuickMenuToggle {
         this._lastConnected = false;
         this._notificationSource = null;
         this._vpnGuard = null;
+        this._debugEnabled = GLib.getenv('NETBIRD_DEBUG') === '1';
+        this._locked = screenShieldLocked(Main.screenShield);
+        this._lastExtendAt = null;
 
         this._buildMenu();
         this.connect('clicked', () => this._onClicked());
@@ -76,6 +80,10 @@ class NetbirdToggleImpl extends QuickSettings.QuickMenuToggle {
             'changed::guard-gnome-vpn', () => this._syncVpnGuard(),
             'changed::auto-extend', () => this._syncAutoExtendItem(),
             this);
+        if (Main.screenShield) {
+            Main.screenShield.connectObject(
+                'active-changed', () => this._onLockStateChanged(), this);
+        }
         this._syncVpnGuard();
         this.refresh();
     }
@@ -386,7 +394,7 @@ class NetbirdToggleImpl extends QuickSettings.QuickMenuToggle {
             leadSeconds: autoExtendLeadSeconds(warnMinutes, pollSeconds),
             deadline: expiresAt,
             lastAttemptDeadline: this._autoExtendDeadline,
-        })) {
+        }) && !this._locked) {
             this._autoExtendDeadline = expiresAt;
             this._autoExtend(expiresAt);
             return;
@@ -417,6 +425,45 @@ class NetbirdToggleImpl extends QuickSettings.QuickMenuToggle {
                 [['Sign In', () => this._runAction('up')]]);
         } else if (this._status === Status.UNAVAILABLE) {
             this._lastConnected = false;
+        }
+    }
+
+    // On unlock, extend an already-connected session that hasn't been
+    // renewed in a while, or reconnect one that fully expired while locked.
+    // Neither can complete while the screen is still locked, hence this
+    // only runs on the locked->unlocked transition.
+    async _onLockStateChanged() {
+        const wasLocked = this._locked;
+        this._locked = screenShieldLocked(Main.screenShield);
+        if (!wasLocked || this._locked || this._pendingAction)
+            return;
+
+        await this.refresh();
+        if (this._lifeCancellable.is_cancelled())
+            return;
+
+        if (reconnectOnUnlockDue({
+            enabled: this._settings.get_boolean('reconnect-on-unlock'),
+            status: this._status,
+        })) {
+            if (this._debugEnabled)
+                console.debug('NetBird: reconnecting on unlock (session expired while locked)');
+            this._runAction('up');
+            return;
+        }
+
+        if (this.isConnected && extendOnUnlockDue({
+            enabled: this._settings.get_boolean('extend-on-unlock'),
+            cooldownHours: this._settings.get_uint('extend-on-unlock-cooldown-hours'),
+            lastExtendAt: this._lastExtendAt,
+            now: GLib.DateTime.new_now_utc().to_unix(),
+        })) {
+            if (this._debugEnabled)
+                console.debug('NetBird: extending session on unlock');
+            this._autoExtendDeadline = this._data?.sessionExpiresAt;
+            this._autoExtend(this._data?.sessionExpiresAt);
+        } else if (this._debugEnabled) {
+            console.debug('NetBird: no unlock re-authentication needed');
         }
     }
 
@@ -527,6 +574,8 @@ class NetbirdToggleImpl extends QuickSettings.QuickMenuToggle {
             }
             const result = await this._cli.run(args, cancellable);
             ok = result.ok;
+            if (ok && action === 'extend')
+                this._lastExtendAt = GLib.DateTime.new_now_utc().to_unix();
             if (!ok && !cancellable.is_cancelled()) {
                 Main.notifyError(`NetBird: ${ACTION_LABELS[action].replace('…', '')} failed`,
                     errorText(result, `netbird ${args.join(' ')} failed`));
@@ -552,6 +601,7 @@ class NetbirdToggleImpl extends QuickSettings.QuickMenuToggle {
     destroy() {
         this._lifeCancellable.cancel();
         this._settings.disconnectObject(this);
+        Main.screenShield?.disconnectObject(this);
         if (this._autoExtendTimeoutId)
             GLib.Source.remove(this._autoExtendTimeoutId);
         this._autoExtendTimeoutId = 0;
