@@ -20,6 +20,10 @@ Quick Settings:
 - **Auto-extend** (optional): renews the session at the warning lead time.
   It opens your browser; no input is needed if you are still signed in to
   your identity provider.
+- **On unlock** (optional): extends the session when you unlock your screen
+  (unless it was already renewed within a configurable cooldown), and can
+  reconnect automatically if the session fully expired while locked —
+  avoids wasting a renewal attempt on a browser nobody can see
 - **GNOME VPN guard** (optional, on by default): while NetBird is connected,
   GNOME's VPN button is disabled and NetBird's `wt0` is hidden from it;
   other VPNs are disconnected before connecting
@@ -39,7 +43,7 @@ preferences):
   quantum resistance…); fields managed by your organization are read-only;
   *Create Debug Bundle* (optionally anonymized and uploaded)
 - **Extension**: poll interval, panel icon, expiry warning, auto-extend,
-  VPN guard, CLI path
+  extend/reconnect on unlock, VPN guard, CLI path
 
 | Home | Peers |
 |---|---|

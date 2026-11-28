@@ -63,6 +63,30 @@ export function createExtensionPage(_model, window, extension) {
     settings.bind('auto-extend', autoExtendRow, 'active', Gio.SettingsBindFlags.DEFAULT);
     sessionGroup.add(autoExtendRow);
 
+    const extendOnUnlockRow = new Adw.SwitchRow({
+        title: 'Extend on unlock',
+        subtitle: 'Renew the session when you unlock your screen, unless it was renewed recently (see cooldown below)',
+    });
+    settings.bind('extend-on-unlock', extendOnUnlockRow, 'active', Gio.SettingsBindFlags.DEFAULT);
+    sessionGroup.add(extendOnUnlockRow);
+
+    const cooldownRow = new Adw.SpinRow({
+        title: 'Unlock renewal cooldown',
+        subtitle: 'Minimum hours between unlock-triggered renewals',
+        adjustment: new Gtk.Adjustment({
+            lower: 1, upper: 24, stepIncrement: 1, pageIncrement: 4,
+        }),
+    });
+    settings.bind('extend-on-unlock-cooldown-hours', cooldownRow, 'value', Gio.SettingsBindFlags.DEFAULT);
+    sessionGroup.add(cooldownRow);
+
+    const reconnectOnUnlockRow = new Adw.SwitchRow({
+        title: 'Reconnect on unlock',
+        subtitle: 'Reconnect automatically on unlock if the session expired while the screen was locked',
+    });
+    settings.bind('reconnect-on-unlock', reconnectOnUnlockRow, 'active', Gio.SettingsBindFlags.DEFAULT);
+    sessionGroup.add(reconnectOnUnlockRow);
+
     const cliGroup = new Adw.PreferencesGroup({title: 'CLI'});
     page.add(cliGroup);
 
