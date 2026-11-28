@@ -192,7 +192,9 @@ ev "$TILE._locked = true; 'ok'" >/dev/null
 calls_before=$(wc -l < "$CALLS")
 ev "$TILE._onLockStateChanged(); 'ok'" >/dev/null
 sleep 1
-[ "$(wc -l < "$CALLS")" -eq "$calls_before" ] ||
+# Ignore interleaved periodic "status --json" polls: only an actual action
+# call (up/down/login --extend/...) means the guard failed.
+[ "$(tail -n +$((calls_before + 1)) "$CALLS" | grep -vx 'status --json' | wc -l)" -eq 0 ] ||
     fail "unlock started a new action while one was already pending"
 ev "$TILE._pendingAction = null; 'ok'" >/dev/null
 
