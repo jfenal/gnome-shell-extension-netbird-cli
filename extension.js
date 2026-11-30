@@ -91,13 +91,20 @@ class NetbirdToggleImpl extends QuickSettings.QuickMenuToggle {
     _buildMenu() {
         this.menu.setHeader(this._statusIcons.forState('Idle'), 'NetBird CLI', '');
 
-        this._infoSection = new PopupMenu.PopupMenuSection();
-        this.menu.addMenuItem(this._infoSection);
+        // Error gets its own top-level row so it's visible without expanding
+        // the session-info submenu.
+        this._errorItem = new PopupMenu.PopupMenuItem('', {reactive: false});
+        this._errorItem.visible = false;
+        this.menu.addMenuItem(this._errorItem);
+
+        this._infoMenu = new PopupMenu.PopupSubMenuMenuItem('Session info', false);
+        this._infoMenu.visible = false;
+        this.menu.addMenuItem(this._infoMenu);
         this._infoItems = {};
         // Clicking an address or name row copies its value.
         this._copyValues = {};
         const copyable = ['ip', 'ipv6', 'fqdn'];
-        for (const key of ['ip', 'ipv6', 'fqdn', 'peers', 'expiry', 'error']) {
+        for (const key of ['ip', 'ipv6', 'fqdn', 'peers', 'expiry']) {
             const reactive = copyable.includes(key);
             const item = new PopupMenu.PopupMenuItem('', {reactive});
             item.visible = false;
@@ -113,7 +120,7 @@ class NetbirdToggleImpl extends QuickSettings.QuickMenuToggle {
                 });
             }
             this._infoItems[key] = item;
-            this._infoSection.addMenuItem(item);
+            this._infoMenu.menu.addMenuItem(item);
         }
 
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
@@ -135,7 +142,7 @@ class NetbirdToggleImpl extends QuickSettings.QuickMenuToggle {
         this._extendItem.add_child(extendBox);
         this._extendNowButton = new St.Button({
             style_class: 'button',
-            style: 'padding: 6px 12px;',
+            style: 'padding: 2px 10px;',
             label: 'Extend now',
             can_focus: true,
             x_expand: true,
@@ -146,10 +153,10 @@ class NetbirdToggleImpl extends QuickSettings.QuickMenuToggle {
         this._autoExtendIcon = new St.Icon({style_class: 'popup-menu-icon'});
         const autoBox = new St.BoxLayout({style: 'spacing: 6px;'});
         autoBox.add_child(this._autoExtendIcon);
-        autoBox.add_child(new St.Label({text: 'Auto', y_align: Clutter.ActorAlign.CENTER}));
+        autoBox.add_child(new St.Label({text: 'Auto-extend', y_align: Clutter.ActorAlign.CENTER}));
         this._autoExtendButton = new St.Button({
             style_class: 'button',
-            style: 'padding: 6px 12px;',
+            style: 'padding: 2px 10px;',
             child: autoBox,
             can_focus: true,
             accessible_name: 'Auto-extend session',
@@ -170,7 +177,7 @@ class NetbirdToggleImpl extends QuickSettings.QuickMenuToggle {
         ]) {
             const button = new St.Button({
                 style_class: 'button',
-                style: 'padding: 6px 12px;',
+                style: 'padding: 2px 10px;',
                 label,
                 can_focus: true,
                 x_expand: true,
@@ -299,13 +306,20 @@ class NetbirdToggleImpl extends QuickSettings.QuickMenuToggle {
         this.menu.setHeader(gicon, 'NetBird CLI', headerSubtitle);
 
         const expiry = connected ? formatLocal(data?.sessionExpiresAt) : null;
+        const peersText = connected && data?.peers
+            ? `${data.peers.connected} of ${data.peers.total} connected` : null;
         this._setInfo('ip', 'IP', connected ? data?.netbirdIp : null);
         this._setInfo('ipv6', 'IPv6', connected ? data?.netbirdIpv6 : null);
         this._setInfo('fqdn', 'Name', connected ? data?.fqdn : null);
-        this._setInfo('peers', 'Peers',
-            connected && data?.peers ? `${data.peers.connected} of ${data.peers.total} connected` : null);
+        this._setInfo('peers', 'Peers', peersText);
         this._setInfo('expiry', 'Session expires', expiry);
-        this._setInfo('error', 'Error', this._status === Status.UNAVAILABLE ? this._lastError : null);
+
+        this._infoMenu.visible = connected;
+        this._infoMenu.label.text = peersText ? `Session info (${peersText})` : 'Session info';
+
+        const error = this._status === Status.UNAVAILABLE ? this._lastError : null;
+        this._errorItem.visible = Boolean(error);
+        this._errorItem.label.text = error ? `Error: ${error}` : '';
 
         const profile = data?.profileName;
         this._profileMenu.label.text = profile ? `Profile: ${profile}` : 'Profile';
