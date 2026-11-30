@@ -28,7 +28,9 @@ Run `make test` and `make lint` before committing.
 
 1. Bump `Version:` in `gnome-shell-extension-netbird-cli.spec` and
    `version-name` in `metadata.json`; add a `%changelog` entry.
-2. Commit as `build: X.Y.Z`.
-3. Push `main`, then an annotated tag: `git tag -a vX.Y.Z -m "vX.Y.Z — summary"`.
+2. Add a matching `## [X.Y.Z] - YYYY-MM-DD` entry to `CHANGELOG.md` (Keep a
+   Changelog format) with the same notes, plus a compare link at the bottom.
+3. Commit as `build: X.Y.Z`.
+4. Push `main`, then an annotated tag: `git tag -a vX.Y.Z -m "vX.Y.Z — summary"`.
 
 COPR builds every push to `main` (see `.copr/Makefile`).

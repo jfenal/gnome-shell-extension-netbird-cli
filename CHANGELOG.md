@@ -1,0 +1,87 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project uses date-based releases rather than semantic versioning.
+
+## [0.2.6] - 2026-11-30
+
+### Added
+
+- Extend or reconnect the session automatically on screen unlock.
+
+### Changed
+
+- Compact Quick Settings menu: session info collapsed into one row.
+- Smaller Extend now / Auto-extend / Open NetBird / Settings buttons.
+
+## [0.2.5] - 2026-11-22
+
+### Added
+
+- About group in Extension settings: version and source code link.
+- Poll interval slider, logarithmic from 1 s to 15 min.
+
+### Fixed
+
+- Expiry warning and auto-extend no longer missed with long poll intervals.
+
+## [0.2.4] - 2026-11-22
+
+### Changed
+
+- Build the extension zip with `make dist` (was `make pack`).
+
+## [0.2.3] - 2026-11-22
+
+### Changed
+
+- Open NetBird launches the NetBird desktop app when installed.
+
+## [0.2.2] - 2026-11-21
+
+### Changed
+
+- Compact Quick Settings menu: click IP, IPv6 or name to copy.
+- Extend now button and Auto checkbox for auto-extend on one row.
+- Open NetBird and Extension Settings buttons on one row; drop Refresh.
+
+## [0.2.1] - 2026-11-19
+
+### Added
+
+- Extension Settings entry in the Quick Settings menu.
+
+## [0.2.0] - 2026-11-19
+
+### Added
+
+- NetBird window: Home, Peers, Networks, Profiles, Settings pages.
+- Exit node and network resource selection.
+- Profile management (add, rename, sign out, remove).
+- NetBird daemon settings via `netbird debug config` / `netbird up`.
+- Debug bundle creation.
+- GNOME VPN guard while connected.
+- Optional automatic SSO session renewal.
+- Copy IP, IPv6, NetBird state icons, session-expired notice.
+- GNOME Shell 51 (Fedora 45) support.
+
+### Changed
+
+- Relicensed GPL-3.0-or-later.
+
+## [0.1.0] - 2026-11-18
+
+### Added
+
+- Initial package.
+
+[0.2.6]: https://github.com/jfenal/gnome-shell-extension-netbird-cli/compare/v0.2.5...v0.2.6
+[0.2.5]: https://github.com/jfenal/gnome-shell-extension-netbird-cli/compare/v0.2.4...v0.2.5
+[0.2.4]: https://github.com/jfenal/gnome-shell-extension-netbird-cli/compare/v0.2.3...v0.2.4
+[0.2.3]: https://github.com/jfenal/gnome-shell-extension-netbird-cli/compare/v0.2.2...v0.2.3
+[0.2.2]: https://github.com/jfenal/gnome-shell-extension-netbird-cli/compare/v0.2.1...v0.2.2
+[0.2.1]: https://github.com/jfenal/gnome-shell-extension-netbird-cli/compare/v0.2.0...v0.2.1
+[0.2.0]: https://github.com/jfenal/gnome-shell-extension-netbird-cli/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/jfenal/gnome-shell-extension-netbird-cli/releases/tag/v0.1.0
