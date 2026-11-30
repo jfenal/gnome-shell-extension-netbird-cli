@@ -1,7 +1,7 @@
 %global uuid netbird-cli@jfenal.github.io
 
 Name:           gnome-shell-extension-netbird-cli
-Version:        0.2.5
+Version:        0.2.6
 # COPR builds from main add a snapshot suffix (commit date + hash), see
 # .copr/Makefile, so every push upgrades; local builds stay plain.
 Release:        1%{?snapinfo}%{?dist}
@@ -59,6 +59,11 @@ gjs -m tests/test-unlock-actions.js
 %{_datadir}/glib-2.0/schemas/org.gnome.shell.extensions.netbird-cli.gschema.xml
 
 %changelog
+* Mon Nov 30 2026 Jérôme Fenal <jfenal@redhat.com> - 0.2.6-1
+- Extend or reconnect the session automatically on screen unlock
+- Compact Quick Settings menu: session info collapsed into one row
+- Smaller Extend now / Auto-extend / Open NetBird / Settings buttons
+
 * Sun Nov 22 2026 Jérôme Fenal <jfenal@redhat.com> - 0.2.5-1
 - About group in Extension settings: version and source code link
 - Poll interval slider, logarithmic from 1 s to 15 min
