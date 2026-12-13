@@ -101,24 +101,9 @@ class NetbirdToggleImpl extends QuickSettings.QuickMenuToggle {
         this._infoMenu.visible = false;
         this.menu.addMenuItem(this._infoMenu);
         this._infoItems = {};
-        // Clicking an address or name row copies its value.
-        this._copyValues = {};
-        const copyable = ['ip', 'ipv6', 'fqdn'];
         for (const key of ['ip', 'ipv6', 'fqdn', 'peers', 'expiry']) {
-            const reactive = copyable.includes(key);
-            const item = new PopupMenu.PopupMenuItem('', {reactive});
+            const item = new PopupMenu.PopupMenuItem('', {reactive: false});
             item.visible = false;
-            if (reactive) {
-                item.label.x_expand = true;
-                item.add_child(new St.Icon({
-                    icon_name: 'edit-copy-symbolic',
-                    style_class: 'popup-menu-icon',
-                }));
-                item.connect('activate', () => {
-                    St.Clipboard.get_default().set_text(
-                        St.ClipboardType.CLIPBOARD, this._copyValues[key] ?? '');
-                });
-            }
             this._infoItems[key] = item;
             this._infoMenu.menu.addMenuItem(item);
         }
@@ -296,14 +281,8 @@ class NetbirdToggleImpl extends QuickSettings.QuickMenuToggle {
         });
 
         const connected = this.isConnected;
-        this._ipAddress = connected && data?.netbirdIp ? hostAddress(data.netbirdIp) : '';
-        this._copyValues = {
-            ip: this._ipAddress,
-            ipv6: connected && data?.netbirdIpv6 ? hostAddress(data.netbirdIpv6) : '',
-            fqdn: connected ? data?.fqdn ?? '' : '',
-        };
-        const headerSubtitle = this._ipAddress || statusLabel;
-        this.menu.setHeader(gicon, 'NetBird CLI', headerSubtitle);
+        const ipAddress = connected && data?.netbirdIp ? hostAddress(data.netbirdIp) : '';
+        this.menu.setHeader(gicon, 'NetBird CLI', ipAddress || statusLabel);
 
         const expiry = connected ? formatLocal(data?.sessionExpiresAt) : null;
         const peersText = connected && data?.peers

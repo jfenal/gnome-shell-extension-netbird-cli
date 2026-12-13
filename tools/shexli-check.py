@@ -14,8 +14,6 @@ from pathlib import Path
 
 # Rule id -> why the finding is expected for this extension.
 ACCEPTED = {
-    'EGO-A-005': 'copy-on-click clipboard use, declared in the metadata.json '
-                 'description as the review guidelines require',
     # Drop once shexli accepts GNOME 51 as a stable release.
     'EGO-M-004': 'shexli 0.2.1 flags any shell-version above 50 as a future '
                  'release; GNOME 51 is stable',
