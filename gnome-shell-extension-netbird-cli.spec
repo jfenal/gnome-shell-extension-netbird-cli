@@ -1,7 +1,7 @@
 %global uuid netbird-cli@jfenal.github.io
 
 Name:           gnome-shell-extension-netbird-cli
-Version:        0.2.8
+Version:        0.2.9
 # COPR builds from main add a snapshot suffix (commit date + hash), see
 # .copr/Makefile, so every push upgrades; local builds stay plain.
 Release:        1%{?snapinfo}%{?dist}
@@ -59,6 +59,9 @@ gjs -m tests/test-unlock-actions.js
 %{_datadir}/glib-2.0/schemas/org.gnome.shell.extensions.netbird-cli.gschema.xml
 
 %changelog
+* Sun Dec 13 2026 Jérôme Fenal <jfenal@redhat.com> - 0.2.9-1
+- Rewritten extension description
+
 * Sun Dec 13 2026 Jérôme Fenal <jfenal@redhat.com> - 0.2.8-1
 - No click-to-copy in the Quick Settings menu; copy from the NetBird window
 
