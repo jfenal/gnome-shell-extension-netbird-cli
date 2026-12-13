@@ -1,0 +1,13 @@
+# Hooks for `git commit`. Set up once per clone: pre-commit install
+repos:
+  - repo: local
+    hooks:
+      # The static analyzer extensions.gnome.org runs on uploads, run on the
+      # packed extension (make dist): only files that end up in the package.
+      - id: shexli
+        name: shexli (extensions.gnome.org static analysis)
+        entry: make -s shexli
+        language: python
+        additional_dependencies: [shexli==0.2.1]
+        pass_filenames: false
+        files: ^(extension\.js|prefs\.js|metadata\.json|netbird/|shell/|prefs/|icons/|schemas/|LICENSES/)

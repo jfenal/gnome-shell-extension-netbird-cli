@@ -270,9 +270,15 @@ wait_for 10 "tile unchecked after unlock tests" js_true "$TILE.checked === false
 
 STEP="5 (disable/enable cycles)"
 say "$STEP"
+# The tile's menu lives in the Quick Settings overlay, not under the tile:
+# destroying the tile alone leaves the menu (and its items) behind.
+OVERLAY="Main.panel.statusArea.quickSettings.menu._overlay"
 for i in 1 2 3 4 5; do
+    n=$(ev "$OVERLAY.get_n_children()")
     gnome-extensions disable "$UUID"
     wait_for 10 "tile removed (cycle $i)" js_true "!$TILE"
+    js_true "$OVERLAY.get_n_children() === $n - 1" ||
+        fail "tile menu left in the Quick Settings overlay after disable (cycle $i): $(ev "$OVERLAY.get_n_children()") children, expected $((n - 1))"
     gnome-extensions enable "$UUID"
     wait_for 10 "State ACTIVE/ENABLED (cycle $i)" state_ok
     wait_for 10 "tile back (cycle $i)" js_true "!!$TILE"

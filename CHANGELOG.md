@@ -5,6 +5,12 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses date-based releases rather than semantic versioning.
 
+## [Unreleased]
+
+### Fixed
+
+- Disabling the extension left the toggle's menu behind in Quick Settings.
+
 ## [0.2.6] - 2026-11-30
 
 ### Added
@@ -77,6 +83,7 @@ and this project uses date-based releases rather than semantic versioning.
 
 - Initial package.
 
+[Unreleased]: https://github.com/jfenal/gnome-shell-extension-netbird-cli/compare/v0.2.6...HEAD
 [0.2.6]: https://github.com/jfenal/gnome-shell-extension-netbird-cli/compare/v0.2.5...v0.2.6
 [0.2.5]: https://github.com/jfenal/gnome-shell-extension-netbird-cli/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/jfenal/gnome-shell-extension-netbird-cli/compare/v0.2.3...v0.2.4

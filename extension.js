@@ -154,7 +154,7 @@ class NetbirdToggleImpl extends QuickSettings.QuickMenuToggle {
         const autoBox = new St.BoxLayout({style: 'spacing: 6px;'});
         autoBox.add_child(this._autoExtendIcon);
         autoBox.add_child(new St.Label({text: 'Auto-extend', y_align: Clutter.ActorAlign.CENTER}));
-        this._autoExtendButton = new St.Button({
+        const autoExtendButton = new St.Button({
             style_class: 'button',
             style: 'padding: 2px 10px;',
             child: autoBox,
@@ -162,10 +162,10 @@ class NetbirdToggleImpl extends QuickSettings.QuickMenuToggle {
             accessible_name: 'Auto-extend session',
             x_align: Clutter.ActorAlign.END,
         });
-        this._autoExtendButton.connect('clicked', () => {
+        autoExtendButton.connect('clicked', () => {
             this._settings.set_boolean('auto-extend', !this._settings.get_boolean('auto-extend'));
         });
-        extendBox.add_child(this._autoExtendButton);
+        extendBox.add_child(autoExtendButton);
         this._syncAutoExtendItem();
 
         // Window shortcuts share one row.
@@ -626,6 +626,22 @@ class NetbirdToggleImpl extends QuickSettings.QuickMenuToggle {
         this._notificationSource?.disconnectObject(this);
         this._notificationSource?.destroy();
         this._notificationSource = null;
+        // The menu sits in the Quick Settings overlay, not under the toggle:
+        // destroying the toggle alone would leave it and its items behind.
+        this._errorItem.destroy();
+        this._infoMenu.destroy();
+        this._profileMenu.destroy();
+        this._extendNowButton.destroy();
+        this._autoExtendIcon.destroy();
+        this._extendItem.destroy();
+        this.menu.destroy();
+        this._errorItem = null;
+        this._infoMenu = null;
+        this._infoItems = null;
+        this._profileMenu = null;
+        this._extendItem = null;
+        this._extendNowButton = null;
+        this._autoExtendIcon = null;
         super.destroy();
     }
 });

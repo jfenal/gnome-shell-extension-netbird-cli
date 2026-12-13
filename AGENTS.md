@@ -8,17 +8,20 @@ See README.md for features and the full list of `make` targets.
 ```sh
 make test     # unit tests (gjs), no GNOME session needed
 make lint     # ESLint; installs eslint with npm on first run
+make shexli   # extensions.gnome.org static analysis (pip install shexli)
 make dist     # dist/*.zip (gnome-extensions pack)
 make rpm      # dist/*.rpm (noarch + src); runs the tests in %check
 make smoke    # headless nested shell with a mock CLI; fails on JS errors
 ```
 
-Run `make test` and `make lint` before committing.
+Run `make test` and `make lint` before committing. `pre-commit install`
+runs `make shexli` on every commit touching packaged files.
 
 ## Gotchas
 
 - New runtime directory: add it to `--extra-source` in the Makefile `dist`
-  target and to `cp -pr` in the spec `%install`.
+  target, to `cp -pr` in the spec `%install`, and to the shexli hook's
+  `files:` in `.pre-commit-config.yaml`.
 - New test file: add it to both the Makefile `test` target and the spec
   `%check`.
 - Wayland cannot reload the extension in place: use `make nested` or log

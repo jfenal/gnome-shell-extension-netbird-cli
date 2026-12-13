@@ -1,7 +1,7 @@
 UUID := netbird-cli@jfenal.github.io
 INSTALL_DIR := $(HOME)/.local/share/gnome-shell/extensions/$(UUID)
 
-.PHONY: lint smoke-container install uninstall schemas dist test nested enable disable prefs logs screenshot smoke rpm
+.PHONY: lint shexli smoke-container install uninstall schemas dist test nested enable disable prefs logs screenshot smoke rpm
 
 install: schemas
 	mkdir -p $(dir $(INSTALL_DIR))
@@ -20,6 +20,10 @@ dist:
 # ESLint (GNOME/GJS style, config from netbirdio/gnome-extension); needs npm.
 lint: node_modules
 	npx eslint extension.js prefs.js netbird prefs shell tests tools
+
+# Static analysis extensions.gnome.org runs on uploads (pip install shexli).
+shexli: dist
+	tools/shexli-check.py dist/$(UUID).shell-extension.zip
 
 node_modules: package.json
 	npm install --no-audit --no-fund
