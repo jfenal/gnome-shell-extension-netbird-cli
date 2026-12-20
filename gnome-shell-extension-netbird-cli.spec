@@ -1,7 +1,7 @@
 %global uuid netbird-cli@jfenal.github.io
 
 Name:           gnome-shell-extension-netbird-cli
-Version:        0.2.9
+Version:        0.2.10
 # COPR builds from main add a snapshot suffix (commit date + hash), see
 # .copr/Makefile, so every push upgrades; local builds stay plain.
 Release:        1%{?snapinfo}%{?dist}
@@ -59,6 +59,10 @@ gjs -m tests/test-unlock-actions.js
 %{_datadir}/glib-2.0/schemas/org.gnome.shell.extensions.netbird-cli.gschema.xml
 
 %changelog
+* Sun Dec 20 2026 Jérôme Fenal <jfenal@redhat.com> - 0.2.10-1
+- Scheduled session renewal at up to three clock slots
+- Extend the SSO session before the screen locks
+
 * Sun Dec 13 2026 Jérôme Fenal <jfenal@redhat.com> - 0.2.9-1
 - Rewritten extension description
 

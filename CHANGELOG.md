@@ -5,6 +5,19 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses date-based releases rather than semantic versioning.
 
+## [0.2.10] - 2026-12-20
+
+### Added
+
+- Extend the SSO session before the screen locks: when the session goes
+  idle and would expire within `extend-before-lock-hours`, renew it while
+  a browser-based renewal can still complete (0 disables).
+- Scheduled session renewal: up to three clock slots, each with its own
+  hour, run `netbird login --extend` at most once a day when the
+  remaining lease is at or below `extend-min-lease-hours` (default 24)
+  and the screen is unlocked, as a backstop to the idle and on-unlock
+  renewals.
+
 ## [0.2.9] - 2026-12-13
 
 ### Changed
@@ -102,6 +115,7 @@ and this project uses date-based releases rather than semantic versioning.
 
 - Initial package.
 
+[0.2.10]: https://github.com/jfenal/gnome-shell-extension-netbird-cli/compare/v0.2.9...v0.2.10
 [0.2.9]: https://github.com/jfenal/gnome-shell-extension-netbird-cli/compare/v0.2.8...v0.2.9
 [0.2.8]: https://github.com/jfenal/gnome-shell-extension-netbird-cli/compare/v0.2.7...v0.2.8
 [0.2.7]: https://github.com/jfenal/gnome-shell-extension-netbird-cli/compare/v0.2.6...v0.2.7
