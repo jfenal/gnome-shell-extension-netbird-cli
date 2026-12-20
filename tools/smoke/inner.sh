@@ -75,6 +75,13 @@ wait_for 30 "org.gnome.Shell on the bus" shell_ready
 gnome-extensions enable unsafe@local
 wait_for 15 "unsafe mode (Eval)" js_true "global.context.unsafe_mode && !Main.layoutManager._startingUp"
 ev "Main.welcomeDialog?.close(); Main.overview.hide(); Main.messageTray._bannerBin?.hide(); 'ok'" >/dev/null
+# The idle signal step 4i emits is also seen by the shell's screenShield,
+# which fades to the lock screen ~10 s later and (GNOME 51) switches the
+# session mode — disabling unsafe@local, after which org.gnome.Shell.Eval
+# fails. Neutralise the shield's presence handling for the test session;
+# the extension subscribes to the D-Bus signal on its own (see extension.js),
+# so the code under test is unaffected.
+ev "Main.screenShield && (Main.screenShield._onStatusChanged = () => {}); 'ok'" >/dev/null
 
 STEP="1 (enable)"
 say "$STEP"
@@ -344,6 +351,62 @@ sleep 1
 [ "$(tail -n +$((calls_before + 1)) "$CALLS" | grep -cx 'login --extend')" -eq 0 ] ||
     fail "idle extend fired for an expiry beyond the lead time"
 ev "$SETTINGS_JS.set_uint('extend-before-lock-hours', 0); 'ok'" >/dev/null
+
+STEP="4j (scheduled renewal slots)"
+say "$STEP"
+# The clock-based slots are a backstop for the idle trigger: when the wall
+# clock hits an enabled hour and the remaining lease is at or under the
+# shared threshold, extend — at most once per day per slot. The hour gate
+# uses the local clock, so the tests derive the hour from `date`.
+hour=$(date +%-H)
+ev "$TILE._locked = false; 'ok'" >/dev/null
+ev "$TILE._lastSlotKey = null; 'ok'" >/dev/null
+
+# All slots off: the 9 h mock expiry sits under the 24 h threshold, but
+# nothing is enabled, so no renewal.
+calls_before=$(wc -l < "$CALLS")
+ev "$TILE.refresh(); 'ok'" >/dev/null
+sleep 1
+[ "$(tail -n +$((calls_before + 1)) "$CALLS" | grep -cx 'login --extend')" -eq 0 ] ||
+    fail "scheduled renewal fired with all slots off"
+
+# Slot 1 at the current hour, default 24 h threshold, 9 h lease: extend.
+ev "$SETTINGS_JS.set_boolean('extend-at-slot-1', true); $SETTINGS_JS.set_uint('extend-at-hour-1', $hour); $SETTINGS_JS.set_uint('extend-min-lease-hours', 24); 'ok'" >/dev/null
+ev "$TILE._lastSlotKey = null; 'ok'" >/dev/null
+calls_before=$(wc -l < "$CALLS")
+ev "$TILE.refresh(); 'ok'" >/dev/null
+wait_for 10 "'login --extend' from the scheduled slot" \
+    sh -c "tail -n +$((calls_before + 1)) '$CALLS' | grep -qx 'login --extend'"
+wait_for 5 "_lastSlotKey pinned" js_true "$TILE._lastSlotKey !== null"
+wait_for 5 "no action pending after the slot extend" js_true "!$TILE._pendingAction"
+
+# Same hour again (the next poll): one attempt per slot per day.
+calls_before=$(wc -l < "$CALLS")
+ev "$TILE.refresh(); 'ok'" >/dev/null
+sleep 1
+[ "$(tail -n +$((calls_before + 1)) "$CALLS" | grep -cx 'login --extend')" -eq 0 ] ||
+    fail "scheduled slot renewed twice in the same hour"
+
+# A different hour: the slot is enabled but not due.
+h2=$(( (hour + 1) % 24 ))
+ev "$SETTINGS_JS.set_uint('extend-at-hour-1', $h2); 'ok'" >/dev/null
+ev "$TILE._lastSlotKey = null; 'ok'" >/dev/null
+calls_before=$(wc -l < "$CALLS")
+ev "$TILE.refresh(); 'ok'" >/dev/null
+sleep 1
+[ "$(tail -n +$((calls_before + 1)) "$CALLS" | grep -cx 'login --extend')" -eq 0 ] ||
+    fail "scheduled renewal fired outside its hour"
+
+# Threshold below the remaining lease: skip even inside the slot.
+ev "$SETTINGS_JS.set_uint('extend-at-hour-1', $hour); $SETTINGS_JS.set_uint('extend-min-lease-hours', 1); 'ok'" >/dev/null
+ev "$TILE._lastSlotKey = null; 'ok'" >/dev/null
+calls_before=$(wc -l < "$CALLS")
+ev "$TILE.refresh(); 'ok'" >/dev/null
+sleep 1
+[ "$(tail -n +$((calls_before + 1)) "$CALLS" | grep -cx 'login --extend')" -eq 0 ] ||
+    fail "scheduled renewal fired above the threshold"
+ev "$SETTINGS_JS.set_boolean('extend-at-slot-1', false); $SETTINGS_JS.set_uint('extend-at-hour-1', 23); $SETTINGS_JS.set_uint('extend-min-lease-hours', 24); 'ok'" >/dev/null
+ev "$TILE._lastSlotKey = null; 'ok'" >/dev/null
 
 ev "$TILE.emit('clicked', 1); 'ok'" >/dev/null
 wait_for 10 "tile unchecked after unlock tests" js_true "$TILE.checked === false"

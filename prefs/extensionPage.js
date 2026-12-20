@@ -97,6 +97,45 @@ export function createExtensionPage(_model, window, extension) {
     settings.bind('reconnect-on-unlock', reconnectOnUnlockRow, 'active', Gio.SettingsBindFlags.DEFAULT);
     sessionGroup.add(reconnectOnUnlockRow);
 
+    const scheduledGroup = new Adw.PreferencesGroup({
+        title: 'Scheduled renewal',
+        description: 'Renew the session at fixed hours of day as a backstop to the renewals above. Each enabled slot renews only when the remaining lease is at or below the threshold and the screen is unlocked.',
+    });
+    page.add(scheduledGroup);
+
+    for (const slot of [1, 2, 3]) {
+        const row = new Adw.ActionRow({
+            title: `Slot ${slot}`,
+            subtitle: 'Renew at this hour of day',
+        });
+        const enableCheck = new Gtk.CheckButton({valign: Gtk.Align.CENTER});
+        settings.bind(`extend-at-slot-${slot}`, enableCheck, 'active', Gio.SettingsBindFlags.DEFAULT);
+        const hourSpin = new Gtk.SpinButton({
+            adjustment: new Gtk.Adjustment({
+                lower: 0, upper: 23, stepIncrement: 1, pageIncrement: 4,
+            }),
+            numeric: true,
+            valign: Gtk.Align.CENTER,
+            widthRequest: 64,
+        });
+        settings.bind(`extend-at-hour-${slot}`, hourSpin, 'value', Gio.SettingsBindFlags.DEFAULT);
+        enableCheck.connect('notify::active', () => hourSpin.set_sensitive(enableCheck.active));
+        hourSpin.set_sensitive(enableCheck.active);
+        row.add_suffix(enableCheck);
+        row.add_suffix(hourSpin);
+        scheduledGroup.add(row);
+    }
+
+    const thresholdRow = new Adw.SpinRow({
+        title: 'Renew if lease at or below',
+        subtitle: 'Hours of remaining lease that triggers a slot renewal (shared by all slots)',
+        adjustment: new Gtk.Adjustment({
+            lower: 0, upper: 48, stepIncrement: 1, pageIncrement: 6,
+        }),
+    });
+    settings.bind('extend-min-lease-hours', thresholdRow, 'value', Gio.SettingsBindFlags.DEFAULT);
+    scheduledGroup.add(thresholdRow);
+
     const cliGroup = new Adw.PreferencesGroup({title: 'CLI'});
     page.add(cliGroup);
 

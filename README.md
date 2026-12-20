@@ -23,6 +23,12 @@ Quick Settings:
 - **Extend before lock** (optional): when the session goes idle — the lock
   screen follows seconds later — renews it if it would expire within a
   configurable window, so the new expiry covers the lock.
+- **Scheduled renewal** (optional): up to three wall-clock hour slots, each
+  with its own toggle. When the clock reaches an enabled hour and the
+  remaining lease is at or under a shared minimum-lease threshold (default
+  24 h), the session is renewed — at most once per day per slot. A backstop
+  that complements the idle trigger: a 36 h lease needs one slot, shorter
+  leases two or three.
 - **On unlock** (optional): extends the session when you unlock your screen
   (unless it was already renewed within a configurable cooldown), and can
   reconnect automatically if the session fully expired while locked —
@@ -46,7 +52,8 @@ preferences):
   quantum resistance…); fields managed by your organization are read-only;
   *Create Debug Bundle* (optionally anonymized and uploaded)
 - **Extension**: poll interval, panel icon, expiry warning, auto-extend,
-  extend before lock, extend/reconnect on unlock, VPN guard, CLI path
+  extend before lock, scheduled renewal, extend/reconnect on unlock,
+  VPN guard, CLI path
 
 | Home | Peers |
 |---|---|
