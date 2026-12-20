@@ -35,6 +35,14 @@ wait_for() {
 }
 js_true() { [ "$(ev_try "$1")" = true ]; }
 called() { grep -qx "$1" "$CALLS" 2>/dev/null; }
+# idle_signal STATUS: send a Presence StatusChanged signal the way
+# gnome-session does. The extension's subscription filters on the sender
+# org.gnome.SessionManager, and the bus only matches signals from the
+# connection that currently owns that name — so emit-presence.js owns the
+# name first (dbus-send from an unowned connection would not match).
+idle_signal() {
+    emit-presence.js "$1" || fail "emit-presence.js $1 failed"
+}
 state_ok() {
     st=$(gnome-extensions info "$UUID" | sed -n 's/^ *State: //p')
     case "$st" in
@@ -264,6 +272,78 @@ sleep 1
 [ "$(tail -n +$((calls_before + 1)) "$CALLS" | grep -cx 'login --extend')" -eq 0 ] ||
     fail "login --extend retried within the cooldown after a failed attempt"
 ev "$SETTINGS_JS.set_boolean('extend-on-unlock', false); 'ok'" >/dev/null
+
+STEP="4i (extend before lock)"
+say "$STEP"
+# gnome-session reports IDLE just before the lock screen comes up — the last
+# moment a browser-based renewal can still finish. The extension must extend
+# then only when the session would expire within the lead time, and ignore
+# the signal when the feature is off, the session is locked, the presence
+# change is not to idle, or the expiry is beyond the lead time.
+ev "$TILE._locked = false; 'ok'" >/dev/null
+# The unlock tests above leave the tile connected; connect only if needed
+# (a blind click would toggle it off).
+js_true "$TILE.checked" || {
+    ev "$TILE.emit('clicked', 1); 'ok'" >/dev/null
+    wait_for 10 "tile checked (pre-lock)" js_true "$TILE.checked === true"
+}
+wait_for 5 "no action pending before idle" js_true "!$TILE._pendingAction"
+ev "$SETTINGS_JS.set_uint('extend-before-lock-hours', 6); 'ok'" >/dev/null
+touch "$SMOKE_STATE/expiring"
+ev "$TILE.refresh(); 'ok'" >/dev/null
+wait_for 10 "near expiry in _data" \
+    js_true "Date.parse($TILE._data.sessionExpiresAt) - Date.now() < 3600000"
+
+# Idle with a soon expiry inside the 6 h lead: extend now.
+ev "$TILE._autoExtendDeadline = null; 'ok'" >/dev/null
+calls_before=$(wc -l < "$CALLS")
+idle_signal 3
+wait_for 10 "'login --extend' from the idle signal" \
+    sh -c "tail -n +$((calls_before + 1)) '$CALLS' | grep -qx 'login --extend'"
+
+# A non-idle presence change must not extend.
+touch "$SMOKE_STATE/expiring"
+ev "$TILE.refresh(); 'ok'" >/dev/null
+wait_for 10 "near expiry in _data (2)" \
+    js_true "Date.parse($TILE._data.sessionExpiresAt) - Date.now() < 3600000"
+ev "$TILE._autoExtendDeadline = null; 'ok'" >/dev/null
+calls_before=$(wc -l < "$CALLS")
+idle_signal 0
+sleep 1
+[ "$(tail -n +$((calls_before + 1)) "$CALLS" | grep -cx 'login --extend')" -eq 0 ] ||
+    fail "idle extend fired on a non-idle presence change"
+
+# Locked: renewals cannot complete once the shield is up, so ignore idle.
+ev "$TILE._locked = true; 'ok'" >/dev/null
+calls_before=$(wc -l < "$CALLS")
+idle_signal 3
+sleep 1
+[ "$(tail -n +$((calls_before + 1)) "$CALLS" | grep -cx 'login --extend')" -eq 0 ] ||
+    fail "idle extend fired while locked"
+ev "$TILE._locked = false; 'ok'" >/dev/null
+
+# Lead time 0 disables the feature.
+ev "$SETTINGS_JS.set_uint('extend-before-lock-hours', 0); 'ok'" >/dev/null
+ev "$TILE._autoExtendDeadline = null; 'ok'" >/dev/null
+calls_before=$(wc -l < "$CALLS")
+idle_signal 3
+sleep 1
+[ "$(tail -n +$((calls_before + 1)) "$CALLS" | grep -cx 'login --extend')" -eq 0 ] ||
+    fail "idle extend fired with the feature disabled"
+ev "$SETTINGS_JS.set_uint('extend-before-lock-hours', 6); 'ok'" >/dev/null
+
+# Expiry beyond the lead time (9 h > 6 h): nothing to do.
+rm -f "$SMOKE_STATE/expiring"
+ev "$TILE.refresh(); 'ok'" >/dev/null
+wait_for 10 "far expiry in _data" \
+    js_true "Date.parse($TILE._data.sessionExpiresAt) - Date.now() > 21600000"
+ev "$TILE._autoExtendDeadline = null; 'ok'" >/dev/null
+calls_before=$(wc -l < "$CALLS")
+idle_signal 3
+sleep 1
+[ "$(tail -n +$((calls_before + 1)) "$CALLS" | grep -cx 'login --extend')" -eq 0 ] ||
+    fail "idle extend fired for an expiry beyond the lead time"
+ev "$SETTINGS_JS.set_uint('extend-before-lock-hours', 0); 'ok'" >/dev/null
 
 ev "$TILE.emit('clicked', 1); 'ok'" >/dev/null
 wait_for 10 "tile unchecked after unlock tests" js_true "$TILE.checked === false"

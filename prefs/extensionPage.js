@@ -63,6 +63,16 @@ export function createExtensionPage(_model, window, extension) {
     settings.bind('auto-extend', autoExtendRow, 'active', Gio.SettingsBindFlags.DEFAULT);
     sessionGroup.add(autoExtendRow);
 
+    const extendBeforeLockRow = new Adw.SpinRow({
+        title: 'Extend before lock',
+        subtitle: 'When the screen goes idle, renew the session if it would expire within this many hours, so the new expiry covers the lock (0 disables)',
+        adjustment: new Gtk.Adjustment({
+            lower: 0, upper: 24, stepIncrement: 1, pageIncrement: 4,
+        }),
+    });
+    settings.bind('extend-before-lock-hours', extendBeforeLockRow, 'value', Gio.SettingsBindFlags.DEFAULT);
+    sessionGroup.add(extendBeforeLockRow);
+
     const extendOnUnlockRow = new Adw.SwitchRow({
         title: 'Extend on unlock',
         subtitle: 'Renew the session when you unlock your screen, unless it was renewed recently (see cooldown below)',

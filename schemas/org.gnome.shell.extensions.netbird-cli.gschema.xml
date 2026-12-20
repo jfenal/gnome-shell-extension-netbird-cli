@@ -26,6 +26,12 @@
       <summary>Renew the SSO session automatically</summary>
       <description>Run "netbird login --extend" before the session expires (at the expiry warning lead time, or 10 minutes when the warning is disabled). Opens the browser; usually no input is needed if you are still signed in to your identity provider.</description>
     </key>
+    <key name="extend-before-lock-hours" type="u">
+      <default>0</default>
+      <range min="0" max="24"/>
+      <summary>Renew the session before the screen locks, if it expires within this many hours</summary>
+      <description>When the session goes idle (the lock screen follows seconds later), run "netbird login --extend" if the session would expire within this many hours, so the renewed expiry covers the lock. The renewal must complete while the screen is still unlocked; it needs no input if you are still signed in to your identity provider. 0 disables.</description>
+    </key>
     <key name="extend-on-unlock" type="b">
       <default>false</default>
       <summary>Renew the SSO session on screen unlock</summary>

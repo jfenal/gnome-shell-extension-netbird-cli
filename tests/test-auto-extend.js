@@ -1,6 +1,6 @@
 // Run with: gjs -m tests/test-auto-extend.js
 import System from 'system';
-import {autoExtendDue, autoExtendLeadSeconds} from '../shell/autoExtend.js';
+import {autoExtendDue, autoExtendLeadSeconds, preLockExtendDue} from '../shell/autoExtend.js';
 
 let failures = 0;
 function check(name, actual, expected) {
@@ -31,6 +31,20 @@ check('lead time follows the warning setting', autoExtendLeadSeconds(30), 1800);
 check('lead time when the warning is disabled', autoExtendLeadSeconds(0), 600);
 check('lead time covers the poll interval', autoExtendLeadSeconds(10, 900), 1500);
 check('lead time covers the poll interval when the warning is disabled', autoExtendLeadSeconds(0, 300), 900);
+
+const preLock = {
+    leadHours: 6, connected: true, secondsLeft: 4 * 3600,
+    deadline: 'D1', lastAttemptDeadline: null,
+};
+
+check('pre-lock: due within the lead hours', preLockExtendDue(preLock), true);
+check('pre-lock: not when the lead is 0 (disabled)', preLockExtendDue({...preLock, leadHours: 0}), false);
+check('pre-lock: not when disconnected', preLockExtendDue({...preLock, connected: false}), false);
+check('pre-lock: not beyond the lead hours', preLockExtendDue({...preLock, secondsLeft: 7 * 3600}), false);
+check('pre-lock: not once expired', preLockExtendDue({...preLock, secondsLeft: 0}), false);
+check('pre-lock: not without a deadline', preLockExtendDue({...preLock, secondsLeft: null}), false);
+check('pre-lock: one attempt per deadline', preLockExtendDue({...preLock, lastAttemptDeadline: 'D1'}), false);
+check('pre-lock: a renewed deadline is due again', preLockExtendDue({...preLock, deadline: 'D2', lastAttemptDeadline: 'D1'}), true);
 
 if (failures) {
     print(`\n${failures} failure(s)`);

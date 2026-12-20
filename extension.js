@@ -20,7 +20,7 @@ import {errorText, formatLocal, hostAddress, isProfilesDisabled, secondsUntil, S
 import {StatusIcons} from './shell/icons.js';
 import {pollIntervalSeconds} from './shell/polling.js';
 import {VpnButtonGuard} from './shell/vpnButtonGuard.js';
-import {autoExtendDue, autoExtendLeadSeconds} from './shell/autoExtend.js';
+import {autoExtendDue, autoExtendLeadSeconds, preLockExtendDue} from './shell/autoExtend.js';
 import {extendOnUnlockDue, reconnectOnUnlockDue, screenShieldLocked} from './shell/unlockActions.js';
 
 // Desktop entry shipped by NetBird's GUI package (netbird-ui).
@@ -28,6 +28,10 @@ const NETBIRD_DESKTOP_ID = 'netbird.desktop';
 
 // Give up on an automatic renewal the user did not complete in the browser.
 const AUTO_EXTEND_TIMEOUT_SECONDS = 5 * 60;
+
+// org.gnome.SessionManager.Presence Status: 3 = idle (gnomeSession.js
+// PresenceStatus.IDLE). The lock screen follows a few seconds after.
+const PRESENCE_IDLE = 3;
 
 // Labels for the long-running actions while they are in flight.
 const ACTION_LABELS = {
@@ -67,6 +71,7 @@ class NetbirdToggleImpl extends QuickSettings.QuickMenuToggle {
         this._profilesDisabled = false;
         this._guardSawConnected = false;
         this._autoExtendTimeoutId = 0;
+        this._idleSubId = 0;
         this._lastConnected = false;
         this._notificationSource = null;
         this._vpnGuard = null;
@@ -84,6 +89,23 @@ class NetbirdToggleImpl extends QuickSettings.QuickMenuToggle {
             Main.screenShield.connectObject(
                 'active-changed', () => this._onLockStateChanged(), this);
         }
+        // The session manager reports idle a few seconds before the lock
+        // screen comes up — the last moment a browser-based renewal can
+        // still complete. See _onSessionIdle().
+        this._idleSubId = Gio.DBus.session.signal_subscribe(
+            'org.gnome.SessionManager',
+            'org.gnome.SessionManager.Presence',
+            'StatusChanged',
+            '/org/gnome/SessionManager/Presence',
+            null,
+            Gio.DBusSignalFlags.NONE,
+            (connection, senderName, objectPath, interfaceName, signalName, parameters) => {
+                // unpack() is shallow — tuple children stay GVariants — so
+                // deep_unpack() is needed to get the numeric status.
+                const [status] = parameters.deep_unpack();
+                if (status === PRESENCE_IDLE)
+                    this._onSessionIdle();
+            });
         this._syncVpnGuard();
         this.refresh();
     }
@@ -459,6 +481,30 @@ class NetbirdToggleImpl extends QuickSettings.QuickMenuToggle {
         }
     }
 
+    // The session went idle: the lock screen is about to come up, and
+    // renewals cannot complete once the screen is locked. Extend now,
+    // while the browser flow can still finish, so the new expiry covers
+    // the lock — but only when the session would otherwise expire soon.
+    _onSessionIdle() {
+        const leadHours = this._settings.get_uint('extend-before-lock-hours');
+        const expiresAt = this._data?.sessionExpiresAt;
+        if (!leadHours || !this.isConnected || !expiresAt ||
+            this._locked || this._pendingAction)
+            return;
+        if (!preLockExtendDue({
+            leadHours,
+            connected: this.isConnected,
+            secondsLeft: secondsUntil(expiresAt),
+            deadline: expiresAt,
+            lastAttemptDeadline: this._autoExtendDeadline,
+        }))
+            return;
+        if (this._debugEnabled)
+            console.debug('NetBird: session idle, extending before lock');
+        this._autoExtendDeadline = expiresAt;
+        this._autoExtend(expiresAt);
+    }
+
     _warnExpiry(expiresAt, remaining) {
         this._warnedExpiry = expiresAt;
         const minutes = Math.max(1, Math.round(remaining / 60));
@@ -597,6 +643,10 @@ class NetbirdToggleImpl extends QuickSettings.QuickMenuToggle {
         this._lifeCancellable.cancel();
         this._settings.disconnectObject(this);
         Main.screenShield?.disconnectObject(this);
+        if (this._idleSubId) {
+            Gio.DBus.session.signal_unsubscribe(this._idleSubId);
+            this._idleSubId = 0;
+        }
         if (this._autoExtendTimeoutId)
             GLib.Source.remove(this._autoExtendTimeoutId);
         this._autoExtendTimeoutId = 0;

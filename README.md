@@ -20,6 +20,9 @@ Quick Settings:
 - **Auto-extend** (optional): renews the session at the warning lead time.
   It opens your browser; no input is needed if you are still signed in to
   your identity provider.
+- **Extend before lock** (optional): when the session goes idle — the lock
+  screen follows seconds later — renews it if it would expire within a
+  configurable window, so the new expiry covers the lock.
 - **On unlock** (optional): extends the session when you unlock your screen
   (unless it was already renewed within a configurable cooldown), and can
   reconnect automatically if the session fully expired while locked —
@@ -43,7 +46,7 @@ preferences):
   quantum resistance…); fields managed by your organization are read-only;
   *Create Debug Bundle* (optionally anonymized and uploaded)
 - **Extension**: poll interval, panel icon, expiry warning, auto-extend,
-  extend/reconnect on unlock, VPN guard, CLI path
+  extend before lock, extend/reconnect on unlock, VPN guard, CLI path
 
 | Home | Peers |
 |---|---|
