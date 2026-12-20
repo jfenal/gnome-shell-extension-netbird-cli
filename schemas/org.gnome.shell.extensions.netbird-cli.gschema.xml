@@ -26,6 +26,51 @@
       <summary>Renew the SSO session automatically</summary>
       <description>Run "netbird login --extend" before the session expires (at the expiry warning lead time, or 10 minutes when the warning is disabled). Opens the browser; usually no input is needed if you are still signed in to your identity provider.</description>
     </key>
+    <key name="extend-before-lock-hours" type="u">
+      <default>0</default>
+      <range min="0" max="24"/>
+      <summary>Renew the session before the screen locks, if it expires within this many hours</summary>
+      <description>When the session goes idle (the lock screen follows seconds later), run "netbird login --extend" if the session would expire within this many hours, so the renewed expiry covers the lock. The renewal must complete while the screen is still unlocked; it needs no input if you are still signed in to your identity provider. 0 disables.</description>
+    </key>
+    <key name="extend-at-slot-1" type="b">
+      <default>false</default>
+      <summary>Renew the session at a fixed hour of day (slot 1)</summary>
+      <description>Run "netbird login --extend" when the local clock reaches the hour set for this slot, but only if the remaining session lease is at or below the threshold below and the screen is unlocked. Complements the idle and on-unlock renewals. One slot a day suits a 36-hour lease, two suit 24 hours, three suit 12 hours.</description>
+    </key>
+    <key name="extend-at-hour-1" type="u">
+      <default>23</default>
+      <range min="0" max="23"/>
+      <summary>Hour of day for renewal slot 1</summary>
+      <description>Local hour (0-23) at which slot 1 checks the session lease. Only used while slot 1 is enabled.</description>
+    </key>
+    <key name="extend-at-slot-2" type="b">
+      <default>false</default>
+      <summary>Renew the session at a fixed hour of day (slot 2)</summary>
+      <description>As slot 1, with its own hour below. Enable several slots to renew more often during the day.</description>
+    </key>
+    <key name="extend-at-hour-2" type="u">
+      <default>23</default>
+      <range min="0" max="23"/>
+      <summary>Hour of day for renewal slot 2</summary>
+      <description>Local hour (0-23) at which slot 2 checks the session lease. Only used while slot 2 is enabled.</description>
+    </key>
+    <key name="extend-at-slot-3" type="b">
+      <default>false</default>
+      <summary>Renew the session at a fixed hour of day (slot 3)</summary>
+      <description>As slot 1, with its own hour below.</description>
+    </key>
+    <key name="extend-at-hour-3" type="u">
+      <default>23</default>
+      <range min="0" max="23"/>
+      <summary>Hour of day for renewal slot 3</summary>
+      <description>Local hour (0-23) at which slot 3 checks the session lease. Only used while slot 3 is enabled.</description>
+    </key>
+    <key name="extend-min-lease-hours" type="u">
+      <default>24</default>
+      <range min="0" max="48"/>
+      <summary>Renew a scheduled slot only if the lease has this many hours or less left</summary>
+      <description>Shared by all slots. A slot renews the session only when the remaining lease is at or below this many hours, so a session already renewed recently is left alone. With a 36-hour lease renewed once a day about 12 hours are left at the slot, so a threshold of 24 renews reliably. 0 disables the scheduled slots.</description>
+    </key>
     <key name="extend-on-unlock" type="b">
       <default>false</default>
       <summary>Renew the SSO session on screen unlock</summary>

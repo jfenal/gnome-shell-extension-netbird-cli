@@ -20,7 +20,7 @@ import {errorText, formatLocal, hostAddress, isProfilesDisabled, secondsUntil, S
 import {StatusIcons} from './shell/icons.js';
 import {pollIntervalSeconds} from './shell/polling.js';
 import {VpnButtonGuard} from './shell/vpnButtonGuard.js';
-import {autoExtendDue, autoExtendLeadSeconds} from './shell/autoExtend.js';
+import {autoExtendDue, autoExtendLeadSeconds, preLockExtendDue, scheduledExtendDue} from './shell/autoExtend.js';
 import {extendOnUnlockDue, reconnectOnUnlockDue, screenShieldLocked} from './shell/unlockActions.js';
 
 // Desktop entry shipped by NetBird's GUI package (netbird-ui).
@@ -28,6 +28,13 @@ const NETBIRD_DESKTOP_ID = 'netbird.desktop';
 
 // Give up on an automatic renewal the user did not complete in the browser.
 const AUTO_EXTEND_TIMEOUT_SECONDS = 5 * 60;
+
+// org.gnome.SessionManager.Presence Status: 3 = idle (gnomeSession.js
+// PresenceStatus.IDLE). The lock screen follows a few seconds after.
+const PRESENCE_IDLE = 3;
+
+// Number of configurable clock-based renewal slots.
+const SCHEDULED_SLOTS = 3;
 
 // Labels for the long-running actions while they are in flight.
 const ACTION_LABELS = {
@@ -67,12 +74,14 @@ class NetbirdToggleImpl extends QuickSettings.QuickMenuToggle {
         this._profilesDisabled = false;
         this._guardSawConnected = false;
         this._autoExtendTimeoutId = 0;
+        this._idleSubId = 0;
         this._lastConnected = false;
         this._notificationSource = null;
         this._vpnGuard = null;
         this._debugEnabled = GLib.getenv('NETBIRD_DEBUG') === '1';
         this._locked = screenShieldLocked(Main.screenShield);
         this._lastExtendAt = null;
+        this._lastSlotKey = null;
 
         this._buildMenu();
         this.connect('clicked', () => this._onClicked());
@@ -84,6 +93,23 @@ class NetbirdToggleImpl extends QuickSettings.QuickMenuToggle {
             Main.screenShield.connectObject(
                 'active-changed', () => this._onLockStateChanged(), this);
         }
+        // The session manager reports idle a few seconds before the lock
+        // screen comes up — the last moment a browser-based renewal can
+        // still complete. See _onSessionIdle().
+        this._idleSubId = Gio.DBus.session.signal_subscribe(
+            'org.gnome.SessionManager',
+            'org.gnome.SessionManager.Presence',
+            'StatusChanged',
+            '/org/gnome/SessionManager/Presence',
+            null,
+            Gio.DBusSignalFlags.NONE,
+            (connection, senderName, objectPath, interfaceName, signalName, parameters) => {
+                // unpack() is shallow — tuple children stay GVariants — so
+                // deep_unpack() is needed to get the numeric status.
+                const [status] = parameters.deep_unpack();
+                if (status === PRESENCE_IDLE)
+                    this._onSessionIdle();
+            });
         this._syncVpnGuard();
         this.refresh();
     }
@@ -218,6 +244,7 @@ class NetbirdToggleImpl extends QuickSettings.QuickMenuToggle {
             this._sync();
             this._checkExpiry();
             this._checkSessionExpiry();
+            this._checkScheduledRenewal();
         } catch (e) {
             if (!isCancelled(e))
                 console.error('NetBird: status refresh failed:', e);
@@ -459,6 +486,65 @@ class NetbirdToggleImpl extends QuickSettings.QuickMenuToggle {
         }
     }
 
+    // The session went idle: the lock screen is about to come up, and
+    // renewals cannot complete once the screen is locked. Extend now,
+    // while the browser flow can still finish, so the new expiry covers
+    // the lock — but only when the session would otherwise expire soon.
+    _onSessionIdle() {
+        const leadHours = this._settings.get_uint('extend-before-lock-hours');
+        const expiresAt = this._data?.sessionExpiresAt;
+        if (!leadHours || !this.isConnected || !expiresAt ||
+            this._locked || this._pendingAction)
+            return;
+        if (!preLockExtendDue({
+            leadHours,
+            connected: this.isConnected,
+            secondsLeft: secondsUntil(expiresAt),
+            deadline: expiresAt,
+            lastAttemptDeadline: this._autoExtendDeadline,
+        }))
+            return;
+        if (this._debugEnabled)
+            console.debug('NetBird: session idle, extending before lock');
+        this._autoExtendDeadline = expiresAt;
+        this._autoExtend(expiresAt);
+    }
+
+    // A scheduled (clock-based) renewal: at the enabled hour(s) of day, top
+    // up the session when the remaining lease is at or below the threshold.
+    // Complements the idle and on-unlock renewals; like them it can only run
+    // while the screen is unlocked, and it is checked on every status poll.
+    _checkScheduledRenewal() {
+        const expiresAt = this._data?.sessionExpiresAt;
+        if (!this.isConnected || !expiresAt || this._locked || this._pendingAction)
+            return;
+        const hours = [];
+        for (let i = 1; i <= SCHEDULED_SLOTS; i++) {
+            if (this._settings.get_boolean(`extend-at-slot-${i}`))
+                hours.push(this._settings.get_uint(`extend-at-hour-${i}`));
+        }
+        if (hours.length === 0)
+            return;
+        const now = GLib.DateTime.new_now_local();
+        const nowHour = now.get_hour();
+        if (!hours.includes(nowHour))
+            return;
+        const slotKey = `${now.format('%Y-%m-%d')}T${String(nowHour).padStart(2, '0')}`;
+        const secondsLeft = secondsUntil(expiresAt);
+        if (!scheduledExtendDue({
+            slotKey,
+            lastSlotKey: this._lastSlotKey,
+            connected: this.isConnected,
+            leaseLeftHours: secondsLeft !== null ? secondsLeft / 3600 : null,
+            thresholdHours: this._settings.get_uint('extend-min-lease-hours'),
+        }))
+            return;
+        if (this._debugEnabled)
+            console.debug('NetBird: scheduled renewal slot reached, extending');
+        this._lastSlotKey = slotKey;
+        this._autoExtend(expiresAt);
+    }
+
     _warnExpiry(expiresAt, remaining) {
         this._warnedExpiry = expiresAt;
         const minutes = Math.max(1, Math.round(remaining / 60));
@@ -597,6 +683,10 @@ class NetbirdToggleImpl extends QuickSettings.QuickMenuToggle {
         this._lifeCancellable.cancel();
         this._settings.disconnectObject(this);
         Main.screenShield?.disconnectObject(this);
+        if (this._idleSubId) {
+            Gio.DBus.session.signal_unsubscribe(this._idleSubId);
+            this._idleSubId = 0;
+        }
         if (this._autoExtendTimeoutId)
             GLib.Source.remove(this._autoExtendTimeoutId);
         this._autoExtendTimeoutId = 0;
