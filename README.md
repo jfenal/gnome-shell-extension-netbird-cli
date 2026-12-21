@@ -81,6 +81,15 @@ without reconfiguring the service. Trade-offs:
 - `netbird` CLI, daemon running, and `/var/run/netbird.sock` accessible by
   your user
 
+## Installation
+
+Fedora/RHEL, via COPR:
+
+```sh
+sudo dnf copr enable jfenal/gnome-shell-extension-netbird-cli
+sudo dnf install gnome-shell-extension-netbird-cli
+```
+
 ## Development
 
 ```sh
